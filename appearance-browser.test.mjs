@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs/promises";
+import path from "node:path";
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const root=path.resolve(new URL("..",import.meta.url).pathname);
+let browser,server,url;
+test.before(async()=>{
+  server=http.createServer(async(req,res)=>{
+    try{
+      const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname);
+      const file=path.resolve(root,"."+ (pathname==="/"?"/index.html":pathname));
+      if(!file.startsWith(root+path.sep))throw Error("outside root");
+      const body=await fs.readFile(file);
+      res.setHeader("Content-Type",file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":file.endsWith(".html")?"text/html":"application/octet-stream");
+      res.end(body);
+    }catch{res.statusCode=404;res.end("Not found");}
+  });
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));url="http://127.0.0.1:"+server.address().port;
+  browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{}),args:["--no-sandbox"]});
+});
+test.after(async()=>{await browser?.close();await new Promise(r=>server?.close(r));});
+async function open(){
+  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  await page.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort());
+  await page.goto(url);
+  await page.waitForFunction(()=>Boolean(window.DashboardAppearance));
+  await page.evaluate(()=>{
+    document.body.classList.remove("fb-account-locked");
+    document.querySelectorAll("[inert]").forEach(el=>el.inert=false);
+    document.getElementById("fbAccountGate")?.remove();
+    // Isolated test state. Never connect to a real account or Firestore.
+    save=()=>{window.savedAppearance=JSON.stringify(state);};
+    state.dashboardAppearanceV2={};state.redesignAppearance={};state.redesignLayouts={};
+    go("Overview");
+  });
+  return {page,context,errors};
+}
+const settle=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+test("automatic contrast follows light, dark, and transparent nested surfaces",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>{
+    const box=document.createElement("section");box.id="contrastFixture";box.style.cssText="background:#fff!important;padding:20px";box.innerHTML="<span style='color:pink!important'>Readable text</span>";document.getElementById("content").append(box);
+  });await settle(page);
+  assert.equal(await page.locator("#contrastFixture span").evaluate(el=>getComputedStyle(el).color),"rgb(0, 0, 0)");
+  await page.locator("#contrastFixture").evaluate(el=>el.style.setProperty("background","#101010","important"));await settle(page);
+  assert.equal(await page.locator("#contrastFixture span").evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
+  await page.locator("#contrastFixture span").evaluate(el=>el.style.setProperty("background","#fff","important"));await settle(page);
+  assert.equal(await page.locator("#contrastFixture span").evaluate(el=>getComputedStyle(el).color),"rgb(0, 0, 0)");
+ }finally{await context.close();}
+});
+test("obsolete text overrides stay stored but automatic contrast controls text",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>{
+    state.redesignAppearance={regions:{Time:{color:"#abcdef"},Date:{color:"#fedcba"}}};
+    state.dashboardPersonalization??={};state.dashboardPersonalization.clockColors={digitalClock:"#abcdef"};render();DashboardThemes.open();
+  });await settle(page);
+  assert.notEqual(await page.locator("#digitalClock").evaluate(el=>getComputedStyle(el).color),"rgb(171, 205, 239)");
+  assert.equal(await page.evaluate(()=>state.dashboardPersonalization.clockColors.digitalClock),"#abcdef");
+  assert.equal(await page.getByRole("dialog",{name:"Theme Studio"}).count(),1);
+  assert.equal(await page.locator('.ts-dialog').getByLabel(/text color/i).count(),0);
+ }finally{await context.close();}
+});
+test("no empty image area for color-only pages; real images can be behind containers",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>{state.dashboardAppearanceV2.images={Projects:{mode:"none"}};go("Projects");});
+  assert.equal(await page.locator(".gd-image-area").count(),0);
+  await page.evaluate(()=>{
+    const c=document.createElement("canvas");c.width=2;c.height=2;
+    state.dashboardAppearanceV2.images.Projects={mode:"custom",src:c.toDataURL("image/jpeg"),overlay:true,height:450};render();
+  });await settle(page);
+  assert.equal(await page.locator(".gd-image-area").count(),1);
+  assert.equal(await page.locator("#content").evaluate(el=>el.classList.contains("gd-has-overlay")),true);
+  assert.equal(await page.locator(".gd-image-area").evaluate(el=>Math.round(el.getBoundingClientRect().height)),450);
+  await page.evaluate(()=>{state.dashboardAppearanceV2.images.Projects.overlay=false;render();});
+  assert.equal(await page.locator("#content").evaluate(el=>el.classList.contains("gd-has-overlay")),false);
+ }finally{await context.close();}
+});
+test("other page containers support keyboard movement, size controls and account isolation",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>go("Projects"));
+  await page.locator(".gd-page-tools").getByRole("button",{name:"Arrange containers",exact:true}).click();
+  assert.ok(await page.locator(".gd-layout-handle").count());
+  const handle=page.locator(".gd-layout-handle").first();
+  await handle.focus();await handle.press("ArrowDown");
+  let saved=await page.evaluate(()=>Object.values(state.dashboardAppearanceV2.layouts.Projects)[0]);
+  assert.ok(saved.y>=10);
+  await page.locator(".gd-layout-position").first().click();
+  const d=page.getByRole("dialog",{name:/Size & position/});
+  await d.getByLabel("Width (px)",{exact:true}).fill("300");
+  await d.getByLabel("Height (px)",{exact:true}).fill("230");
+  await d.getByRole("button",{name:"Apply",exact:true}).click();
+  saved=await page.evaluate(()=>Object.values(state.dashboardAppearanceV2.layouts.Projects)[0]);
+  assert.equal(saved.w,300);assert.equal(saved.h,230);
+  await page.evaluate(()=>render());
+  assert.equal(await page.locator(".gd-layout-item").first().evaluate(el=>el.style.width),"300px");
+  await page.evaluate(()=>{window.dispatchEvent(new Event("dashboard:account-changing"));state.dashboardAppearanceV2={};state.redesignAppearance={};render();});
+  assert.equal(await page.locator(".gd-layout-item").first().evaluate(el=>el.hasAttribute("data-gd-sized")),false);
+  assert.equal(await page.locator(".gd-layout-editing").count(),0);
+ }finally{await context.close();}
+});
+test("main pages still render without appearance runtime errors",async()=>{
+ const {page,context,errors}=await open();try{
+  for(const route of ["Calendar","Projects","Quick notes","Finances","Journal","Blog","Overview"]){
+    await page.evaluate(route=>go(route),route);await settle(page);
+    assert.equal(await page.locator(".gd-page-tools").count(),route==="Overview"?0:1);
+  }
+  assert.deepEqual(errors.filter(e=>!/firebase|Failed to fetch|network|fetch/i.test(e)),[]);
+ }finally{await context.close();}
+});
+
+test("image settings save through the existing pipeline and leave page content intact",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>go("Projects"));
+  const before=await page.evaluate(()=>({projects:state.projects,notes:state.notes,cashFlow:state.cashFlow}));
+  await page.locator(".gd-page-tools").getByRole("button",{name:"Page image & layout",exact:true}).click();
+  const d=page.getByRole("dialog",{name:"Page image & layout",exact:true});
+  await d.getByLabel("Image",{exact:true}).selectOption("none");
+  await d.getByRole("button",{name:"Save image settings",exact:true}).click();
+  assert.equal(await page.evaluate(()=>JSON.parse(window.savedAppearance).dashboardAppearanceV2.images.Projects.mode),"none");
+  assert.deepEqual(await page.evaluate(()=>({projects:state.projects,notes:state.notes,cashFlow:state.cashFlow})),before);
+  await page.evaluate(()=>{state=JSON.parse(window.savedAppearance);render();});
+  assert.equal(await page.locator(".gd-image-area").count(),0);
+ }finally{await context.close();}
+});
+test("failed layout save rolls back its preferences",async()=>{
+ const {page,context}=await open();try{
+  await page.evaluate(()=>go("Projects"));
+  await page.locator(".gd-page-tools").getByRole("button",{name:"Arrange containers",exact:true}).click();
+  await page.evaluate(()=>{save=()=>{throw Error("Test storage full");};});
+  const messages=[];page.on("dialog",async d=>{messages.push(d.message());await d.accept();});
+  const handle=page.locator(".gd-layout-handle").first();await handle.focus();await handle.press("ArrowDown");
+  assert.equal(await page.evaluate(()=>Boolean(state.dashboardAppearanceV2.layouts?.Projects)),false);
+  assert.match(messages[0],/could not be saved/);
+ }finally{await context.close();}
+});

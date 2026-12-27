@@ -54,3 +54,23 @@ html body.glow-redesign main #content#content#content#content#content#content#co
 
 @media(min-width:751px) and (max-width:1100px){html body.glow-redesign main #content#content#content#content#content#content#content#content:has(.finance-page-title) .finance-owner-grid{grid-template-columns:minmax(0,1fr)!important}}
 html body #wbFinancePopup#wbFinancePopup#wbFinancePopup#wbFinancePopup .wb-popup-body>.cf-card{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;margin:0!important}
+
+/* Keep copy legible on the light finance surfaces, including dialog labels. */
+html body.glow-redesign main #content:has(.finance-page-title) :is(.wb-panel,.cf-card,.finance-user-summary){
+  --fin-ink:#25364a;
+  --wb-ink:#25364a;
+  color:#25364a!important;
+}
+html body.glow-redesign main #content:has(.finance-page-title) :is(.wb-panel,.cf-card,.finance-user-summary) :is(h2,h3,p,small,label,dt,.wb-period-note,.wb-period-range,.wb-income-help,.wb-account-name,.wb-account-metrics){
+  color:#25364a!important;
+}
+html body :is(#wbFinancePopup,.finance-confirm-dialog) :is(h2,h3,p,small,label,dt,.cf-fields>label,.wb-popup-body){
+  color:#25364a!important;
+}
+html body :is(#wbFinancePopup,.finance-confirm-dialog) :is(input,select,textarea){
+  color:#25364a!important;
+}
+html body :is(#wbFinancePopup,.finance-confirm-dialog) :is(input,textarea)::placeholder{
+  color:#4b5c6c!important;
+  opacity:1;
+}

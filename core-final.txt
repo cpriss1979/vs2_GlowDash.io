@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: independent balance sequence: expected, received, unpaid, pending, cleared, purchases, transfer, edit, delete, restore, undo, reconciliation, carry forward, serialization
+ok 1 - independent balance sequence: expected, received, unpaid, pending, cleared, purchases, transfer, edit, delete, restore, undo, reconciliation, carry forward, serialization
+  ---
+  duration_ms: 12.558458
+  type: 'test'
+  ...
+# Subtest: opening date transactions counted exactly once and transfers conserve cash
+ok 2 - opening date transactions counted exactly once and transfers conserve cash
+  ---
+  duration_ms: 0.228458
+  type: 'test'
+  ...
+# Subtest: cleared cutoff uses posting date even if nominal date is later
+ok 3 - cleared cutoff uses posting date even if nominal date is later
+  ---
+  duration_ms: 0.078625
+  type: 'test'
+  ...
+# Subtest: repeated schedule edits preserve historical unpaid rows and deleted exceptions
+ok 4 - repeated schedule edits preserve historical unpaid rows and deleted exceptions
+  ---
+  duration_ms: 0.317459
+  type: 'test'
+  ...
+# Subtest: positive weekday offset can cross prior schedule month for monthly recurrence
+ok 5 - positive weekday offset can cross prior schedule month for monthly recurrence
+  ---
+  duration_ms: 0.125667
+  type: 'test'
+  ...
+# Subtest: linked payment restores bank entry on reopen without charging twice
+ok 6 - linked payment restores bank entry on reopen without charging twice
+  ---
+  duration_ms: 0.110875
+  type: 'test'
+  ...
+# Subtest: recurrences cover short months, leap year, weekly and biweekly without duplicates
+ok 7 - recurrences cover short months, leap year, weekly and biweekly without duplicates
+  ---
+  duration_ms: 0.078375
+  type: 'test'
+  ...
+# Subtest: deleted accounts suppress planned schedules, preserving recorded history
+ok 8 - deleted accounts suppress planned schedules, preserving recorded history
+  ---
+  duration_ms: 0.073084
+  type: 'test'
+  ...
+# Subtest: recurring date edits retain cleared and skipped months without extra occurrences
+ok 9 - recurring date edits retain cleared and skipped months without extra occurrences
+  ---
+  duration_ms: 0.7015
+  type: 'test'
+  ...
+# Subtest: bill this-and-future edit preserves posted payment and shifts future schedule once
+ok 10 - bill this-and-future edit preserves posted payment and shifts future schedule once
+  ---
+  duration_ms: 0.760541
+  type: 'test'
+  ...
+# Subtest: historical opening snapshots preserve corrected dated transactions and tombstones
+ok 11 - historical opening snapshots preserve corrected dated transactions and tombstones
+  ---
+  duration_ms: 0.277708
+  type: 'test'
+  ...
+# Subtest: failed-edit rollback preserves references and prevents partial mutations
+ok 12 - failed-edit rollback preserves references and prevents partial mutations
+  ---
+  duration_ms: 0.230416
+  type: 'test'
+  ...
+# Subtest: archiving a paid schedule preserves its recorded bank effect
+ok 13 - archiving a paid schedule preserves its recorded bank effect
+  ---
+  duration_ms: 0.207167
+  type: 'test'
+  ...
+# Subtest: savings goal allocations do not create or remove bank funds
+ok 14 - savings goal allocations do not create or remove bank funds
+  ---
+  duration_ms: 0.069459
+  type: 'test'
+  ...
+# Subtest: sync serialization preserves finance IDs, tombstones and cents; stale revisions reject
+ok 15 - sync serialization preserves finance IDs, tombstones and cents; stale revisions reject
+  ---
+  duration_ms: 1.035375
+  type: 'test'
+  ...
+# Subtest: deferred cloud snapshot cannot overwrite dirty conflicted local finance
+ok 16 - deferred cloud snapshot cannot overwrite dirty conflicted local finance
+  ---
+  duration_ms: 4.316292
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 59.250625

@@ -18,7 +18,7 @@
   }
   const number = (v,fallback=0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
   const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
-  let generation=0, editing=false, currentPage=page, currentOwner=state, entries=[], imageArea, raf=0, dragging=false;
+  let generation=0, editing=false, currentPage=page, currentOwner=state, entries=[], toolbar, imageArea, raf=0, dragging=false;
   const customSelector="#digitalClock,#date,#dashboardGreeting,#appPageTitle,#title";
   const originalInk=new WeakMap();
   const colorCanvas=document.createElement('canvas');colorCanvas.width=colorCanvas.height=1;
@@ -39,7 +39,7 @@
     return (l+.05)/.05 >= 1.05/(l+.05) ? "#000000" : "#ffffff";
   }
   // Preserve semantic colors when readable; ignore obsolete manual foreground preferences.
-  const semanticInk=new WeakMap();
+  const scrims=new WeakMap(), semanticInk=new WeakMap();
   const luminance=c=>{const a=c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return a[0]*.2126+a[1]*.7152+a[2]*.0722;};
   const contrastRatio=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
   function contrast() {
@@ -67,17 +67,23 @@
         const result={colors:colors.slice(0,30),image};cache.set(el,result);return result;
       }
       for(const el of document.body.querySelectorAll('*')){
-        if(el.closest('.fairy-profile,.fairy-global,.fu-page,.home-journal-sparkles,.midnight-ornaments,.midnight-sparkle-band,.habit-glass,.hg-dialog,.ocean-thoughts,.my-glow,.mg-dialog,.sanctuary,.rose-diary,.pl-glass,.coastal-finance,.wb-finance-popup,.coastal-calendar,svg,canvas,script,style,template,[hidden]')||el.matches('input[type=color],img,video'))continue;
+        if(el.closest('svg,canvas,script,style,template,[hidden]')||el.matches('input[type=color],img,video'))continue;
         const text=[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
         if(!text&&!el.matches('input,textarea,select'))continue;
+        if(scrims.has(el)){const old=scrims.get(el);for(const [key,value,priority] of old)value?el.style.setProperty(key,value,priority):el.style.removeProperty(key);scrims.delete(el);cache.delete(el);}
         el.dataset.autoContrast='';
         let {colors,image}=surface(el);
         const dark=Math.min(...colors.map(c=>contrastRatio([0,0,0],c))),light=Math.min(...colors.map(c=>contrastRatio([255,255,255],c)));
         let ink=dark>=light?'#000000':'#ffffff';
-        // Outline glyphs on unpredictable artwork without painting the text box.
-        const mixed=image||Math.max(dark,light)<4.5;
-        if(mixed)el.dataset.inkEdge=ink==='#000000'?'light':'dark';
-        else delete el.dataset.inkEdge;
+        // A local solid text surface guarantees contrast over arbitrary photos and opposing gradient stops.
+        if(image||Math.max(dark,light)<4.5){
+          const bg=ink==='#000000'?'#ffffff':'#141320';
+          scrims.set(el,['background-color','background-image','box-decoration-break','-webkit-box-decoration-break'].map(k=>[k,el.style.getPropertyValue(k),el.style.getPropertyPriority(k)]));
+          el.style.setProperty('background-color',bg,'important');
+          if(getComputedStyle(el).backgroundImage!=='none')el.style.setProperty('background-image','none','important');
+          el.style.setProperty('box-decoration-break','clone');el.style.setProperty('-webkit-box-decoration-break','clone');
+          colors=ink==='#000000'?[[255,255,255,1]]:[[20,19,32,1]];cache.set(el,{colors,image:false});
+        }
         if(el.matches('.cf-status,.cf-warning,.cf-error,.positive,.negative,.success,.danger,[data-status]')){
           if(!semanticInk.has(el))semanticInk.set(el,getComputedStyle(el).color);
           const original=rgba(semanticInk.get(el));
@@ -111,7 +117,6 @@
     }
     return themeImage();
   }
-  const protectedLayout=()=>["Focus timer","Habit Tracker","Brain Dump","Blog","Bible","Journal","Daily priorities","Projects","Quick notes","Calendar"].includes(page);
   function applyImage(){
     const config=prefs().images?.[page] || {}, value=imageValue(config);
     const home=content.querySelector(".mr-home-page"), host=home||content;
@@ -119,7 +124,7 @@
     for(const old of content.querySelectorAll(".gd-image-area"))old.remove();
     for(const old of [content,...content.querySelectorAll(".gd-has-overlay")])old.classList.remove("gd-has-overlay");
     imageArea=null;
-    if(protectedLayout()||!value)return;
+    if(!value)return;
     imageArea=node("div");imageArea.className="gd-image-area";imageArea.setAttribute("aria-hidden","true");
     host.style.setProperty("--gd-image",value);
     host.style.setProperty("--gd-image-height",clamp(number(config.height,320),80,2000)+"px");
@@ -138,7 +143,6 @@
     wrap.append(input);host.append(wrap);return input;
   }
   function open(){
-    if(protectedLayout())return;
     if(page==="Overview" && window.GlowHome){window.GlowHome.banner();return;}
     const owner=state, route=page, epoch=generation, d=dialog("Page image & layout");
     const config=structuredClone(prefs().images?.[route] || {mode:"theme",height:320,overlay:false});
@@ -182,7 +186,7 @@
       if(JSON.stringify(images).length>350000){status.textContent="Remove another page’s uploaded image before adding this one.";return;}
       if(commitPreferences(()=>{write().images=images;})){d.close();render();}
     }));
-
+    d.append(button("Arrange containers",()=>{d.close();startArranging();}));
     d.showModal();
   }
   const containerSelector=".card,.cf-card,.cf-account,.cf-metric,.cf-record,.dashboard-feature > section,.joy-tile,.achievement-tile,.journal-editor,.journal-library,.wb-account-card";
@@ -278,7 +282,6 @@
     }
   }
   function setupLayout(){
-    if(protectedLayout()){content.style.minHeight="";return;}
     if(page==="Overview"||page==="Finances"){content.style.minHeight="";content.classList.remove("gd-layout-editing");return;}
     if(dragging)return;
     for(const e of entries){
@@ -311,10 +314,36 @@
     for(const e of entries){if(e.custom)place(e);addHandles(e);}
     content.classList.toggle("gd-layout-editing",editing);extent();
   }
+  function startArranging(){
+    const canvas=content.querySelector(".mr-canvas");
+    if(canvas){
+      const control=content.querySelector("[data-arrange-control]");
+      if(control){const details=control.closest("details");if(details)details.open=true;if(!canvas.classList.contains("mr-arranging"))control.click();canvas.scrollIntoView({block:"start"});}
+      return;
+    }
+    editing=true;setupLayout();drawToolbar();
+  }
+  function resetLayout(){
+    const owner=state,epoch=generation;
+    if(!confirm("Reset container positions and sizes on this page? Your content and image will stay."))return;
+    if(owner!==state || epoch!==generation)return;
+    editing=false;
+    MasterRedesign.change("Reset layout",()=>{
+      if(page==="Overview" && state.redesignLayouts)delete state.redesignLayouts.home;
+      else if(page==="Blog" && state.redesignLayouts)delete state.redesignLayouts.blog;
+      if(write().layouts)delete write().layouts[page];
+    });
+  }
+  function drawToolbar(){
+    if(!toolbar?.isConnected){toolbar=node("div");toolbar.className="gd-page-tools";content.before(toolbar);}
+    toolbar.replaceChildren(button("Page image & layout",open),button(editing?"Done arranging":"Arrange containers",()=>{
+      if(editing){editing=false;setupLayout();drawToolbar();}else startArranging();
+    }),button("Reset layout",resetLayout));
+  }
   function refresh(){
     if(currentPage!==page || currentOwner!==state){editing=false;currentPage=page;currentOwner=state;}
-    if(page==="Overview"||page==="Finances"){content.style.minHeight="";scheduleContrast();return;}
-    applyImage();setupLayout();scheduleContrast();
+    if(page==="Overview"||page==="Finances"){toolbar?.remove();toolbar=null;content.style.minHeight="";scheduleContrast();return;}
+    applyImage();setupLayout();drawToolbar();scheduleContrast();
   }
   window.DashboardAppearance={open,refresh,scheduleContrast,homeImage:imageValue};
   const prior=render;

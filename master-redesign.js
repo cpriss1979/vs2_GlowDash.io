@@ -42,22 +42,21 @@
     view = "",
     opened = null,
     week = 0,
+    journalDate = day(),
+    journalView = "Calendar",
     selectedCollection = null,
     selectedTrip = null,
     lastPage = "",
     lastOwner = null;
   const aliases = {
     "Grocery List": "Shopping List",
-    "Focus & Unwind": "Focus timer",
     "Little Joys": "Time for You",
     Notes: "Quick notes",
     Tasks: "Daily priorities",
     "Packing Checklists": "Packing Checklist",
     Scripture: "Bible",
-    "My Glow": "Blog",
   };
   const names = {
-    Blog: "My Glow",
     Finances: "Finance",
     Overview: "Home",
     "Quick notes": "Notes",
@@ -131,7 +130,7 @@
     d.open = state.redesignFolds?.[key] ?? open;
     d.append(node("summary", label), ...children);
     d.addEventListener("toggle", () => {
-      if (d.isConnected && !(query && ["Projects","Quick notes"].includes(page))) {
+      if (d.isConnected) {
         (state.redesignFolds ??= {})[key] = d.open;
         save();
       }
@@ -435,7 +434,7 @@
         "Learning",
         "Uncategorized",
       ];
-    function editor(x, category) {
+    function editor(x) {
       editRecord(
         list,
         x,
@@ -447,7 +446,7 @@
             "category",
             "Category",
             "select",
-            x?.category || category || "Uncategorized",
+            x?.category || "Uncategorized",
             categories,
           ],
           [
@@ -470,11 +469,11 @@
         }),
       );
     }
-    const p = node("section",undefined,"pl-projects");
-    const grid=node("div",undefined,"pl-grid"), other=node("div");
-    const tools=line(search("Search projects",draw),button("+ Add project",()=>editor(),true));
-    tools.classList.add("pl-tools");
-    p.append(tools,grid,other);
+    const p = panel(
+      "Projects",
+      "Larger tasks and ongoing plans.",
+      button("+ Add project", () => editor(), true),
+    );
     const row = (x) => {
       const r = compact(
         x,
@@ -493,27 +492,23 @@
       r.querySelector(".mr-copy").append(bar);
       return r;
     };
-    function draw(){
-      grid.replaceChildren();other.replaceChildren();
-      const filtered=list.filter(matched);
-      categories.forEach((category,i)=>{
-        const items=filtered.filter(x=>!isArchived(x)&&(categories.includes(x.category)?x.category:"Uncategorized")===category);
-        const add=button("＋  Add a project…",()=>editor(null,category));
-        add.className="pl-add";
-        add.setAttribute("aria-label","Add project to "+category);
-        if(i<4){
-          const card=node("section");
-          const descriptions=["Career, business and professional goals","Ministry, service and faith-based projects","Devices, software and technology projects","Home, organization and household projects"];
-          card.append(node("h3",category),node("p",descriptions[i]),...items.map(row),add);
-          PlannerGlass.decorate(card,i,category);
-          grid.append(card);
-        }else other.append(disclosure(category+" · "+items.length,"projects:"+category,[...items.map(row),add]));
-      });
-      other.append(archive(filtered,row));
-      [...other.querySelectorAll("details.mr-disclosure>summary")].forEach((el,i)=>PlannerGlass.decorate(el,[4,2,0,3][i],["Personal","Learning","Uncategorized","Archived"][i]));
-      if(query)other.querySelectorAll(".mr-disclosure").forEach(d=>{if(d.querySelector(".mr-row"))d.open=true});
+    for (const category of categories) {
+      const items = list.filter(
+        (x) =>
+          !x.archived &&
+          (categories.includes(x.category) ? x.category : "Uncategorized") ===
+            category,
+      );
+      p.append(
+        disclosure(
+          category + " · " + items.length,
+          "projects:" + category,
+          items.map(row),
+          true,
+        ),
+      );
     }
-    draw();
+    p.append(archive(list, row));
     root.append(p);
   }
   function notes(root, brain = false) {
@@ -543,17 +538,11 @@
     text.value = draft?.text || "";
     function load(x) {
       editing = x;
-      if(!brain)editor.querySelector("h3").textContent="Edit Note";
       title.value = x?.title || "";
       text.value = x?.text || "";
       text.focus();
     }
-    if (!brain) {
-      p.className="pl-notes";p.replaceChildren();
-      editor.className="pl-editor";
-      editor.append(node("h3","New Note"),node("p","Keep a thought, idea, or reminder."),title);
-      PlannerGlass.decorate(editor,4,"Unpinned");
-    }
+    if (!brain) editor.append(title);
     editor.append(text, status);
     if (brain) {
       text.oninput = () => {
@@ -587,7 +576,7 @@
       "primary",
     );
     submit.type = "submit";
-    editor.append(brain?submit:line(submit));
+    editor.append(submit);
     editor.onsubmit = (e) => {
       e.preventDefault();
       if (owner !== state || !text.value.trim()) return;
@@ -652,16 +641,6 @@
           genericActions(list, x, () => load(x), extra),
         );
       }
-      if(!brain){
-        ["Pinned","Unpinned","Archived"].forEach((label,i)=>{
-          const group=entries.filter(x=>(isArchived(x)?2:isPinned(x)?0:1)===i);
-          const section=disclosure(label+" · "+group.length,["notes-pinned:false","notes-normal:false","notes-archive:false"][i],group.map(row));
-          PlannerGlass.decorate(section.firstChild,[0,2,3][i],label);
-          if(query)section.open=!!group.length;
-          area.append(section);
-        });
-        return;
-      }
       area.append(node("h3", brain ? "Saved brain dumps" : "My notes"));
       area.append(
         disclosure(
@@ -691,128 +670,6 @@
     p.append(search("Search " + (brain ? "brain dumps" : "notes"), draw), area);
     draw();
     root.append(p);
-  }
-  // Only retain retrieval state during the current visit, never in account data.
-  let thoughts;
-  function brainDump(root) {
-    const owner = state, list = data("notes");
-    const ui = thoughts;
-    const panel = node("section", undefined, "ocean-thoughts");
-    const editor = node("form"), writing = node("div", undefined, "ocean-writing");
-    writing.contentEditable = "plaintext-only";
-    writing.setAttribute("role", "textbox");
-    writing.setAttribute("aria-multiline", "true");
-    writing.dataset.placeholder = "Write whatever is on your mind…";
-    writing.setAttribute("aria-label", "Brain dump");
-    writing.innerText = owner.brainDumpDraft?.text || "";
-    const status = node("span", ui.message, "ocean-status");
-    status.setAttribute("role", "status");
-    ui.message = "";
-    const submit = node("button", "Save");
-    submit.type = "submit";
-    const actions = line(submit, status);
-    actions.classList.add("ocean-save");
-    editor.append(writing, node("div", undefined, "ocean-divider"), actions);
-    const saved = node("details", undefined, "ocean-saved");
-    // Exclude this session-only disclosure from the dashboard fold preferences.
-    saved.dataset.mrFold = "ocean-session";
-    saved.open = ui.open;
-    saved.ontoggle = () => { if (panel.isConnected) ui.open = saved.open; };
-    const summary = node("summary", "Saved Thoughts");
-    const find = node("input"), filter = node("select"), rows = node("div");
-    find.type = "search";
-    find.placeholder = "Search saved thoughts…";
-    find.setAttribute("aria-label", "Search saved thoughts");
-    find.value = ui.search;
-    filter.setAttribute("aria-label", "Filter saved thoughts");
-    for (const option of ["All", "Pinned", "Active", "Archived"]) filter.add(new Option(option, option));
-    filter.value = ui.filter;
-    const clear = button("Clear draft", () => {
-      if (owner !== state || !confirm("Clear your unsaved draft?")) return;
-      delete owner.brainDumpDraft;
-      save();
-      writing.replaceChildren();
-      clear.hidden = true;
-      status.textContent = "Draft cleared";
-      writing.focus();
-    });
-    clear.hidden = !writing.innerText;
-    const tools = line(find, filter, clear);
-    tools.classList.add("ocean-tools");
-    saved.append(summary, tools, rows);
-    panel.append(node("h2", "A place to clear your mind."), editor, saved);
-    root.append(panel);
-    writing.oninput = () => {
-      if (owner !== state || !panel.isConnected) return;
-      clear.hidden = !writing.innerText;
-      owner.brainDumpDraft = {...owner.brainDumpDraft, text: writing.innerText};
-      save();
-      status.textContent = "Draft saved";
-    };
-    editor.onsubmit = event => {
-      event.preventDefault();
-      if (owner !== state || !panel.isConnected) return;
-      const text = writing.innerText;
-      if (!text.trim()) { writing.focus(); return; }
-      change("Save thought", () => {
-        const draft = owner.brainDumpDraft;
-        list.push({id:id(), noteSection:"brain-dump", text,
-          title:draft?.title || text.trim().slice(0,45), updatedAt:now(),
-          ...(draft?.color ? {noteColor:draft.color} : {})});
-        delete owner.brainDumpDraft;
-        ui.message = "Thought saved";
-      });
-    };
-    function edit(x) {
-      const f = editForm("Edit thought", [["text","Thought","textarea",x.text,[],true]], v => {
-        if (!v.text) throw Error("Enter a thought.");
-        if (!list.includes(x) || list !== state.notes) throw Error("Reopen this thought to edit it.");
-        change("Edit thought", () => {
-          if (x.title === x.text?.trim().slice(0,45)) x.title = v.text.slice(0,45);
-          x.text = v.text;
-          x.updatedAt = now();
-        });
-      });
-      f.fields.text.focus();
-    }
-    function draw() {
-      ui.search = find.value;
-      ui.filter = filter.value;
-      const q = find.value.trim().toLowerCase();
-      const entries = list.filter(x => x.noteSection === "brain-dump");
-      summary.textContent = "Saved Thoughts · " + entries.length;
-      rows.replaceChildren();
-      const date = x => x.updatedAt || x.noteUpdated || x.date || x.createdAt;
-      const visible = entries.reverse().filter(x => {
-        if (ui.filter === "Pinned" && !isPinned(x)) return false;
-        if (ui.filter === "Active" && isArchived(x)) return false;
-        if (ui.filter === "Archived" && !isArchived(x)) return false;
-        return [x.title,x.text,date(x),dateText(date(x))].join(" ").toLowerCase().includes(q);
-      }).sort((a,b) => Number(isPinned(b))-Number(isPinned(a)) ||
-        (Date.parse(date(b)) || 0)-(Date.parse(date(a)) || 0));
-      for (const x of visible) {
-        const row = node("article"), copy = node("div");
-        const flags = [dateText(date(x)) || "Undated", isPinned(x) && "Pinned", isArchived(x) && "Archived"];
-        copy.append(node("small",flags.filter(Boolean).join(" · ")));
-        if (x.title && !x.text?.trim().startsWith(x.title)) copy.append(node("strong",x.title));
-        copy.append(node("p",preview(x.text) + (x.text?.length > 130 ? "…" : "")));
-        row.append(copy, genericActions(list,x,()=>edit(x),[
-          ["Convert to Note",()=>change("Convert to Note",()=>{
-            list.push({...x,id:id(),noteSection:undefined,archived:false,noteArchived:false});
-            ui.message = "Copied to Notes";
-          })],
-          ["Convert to Task",()=>change("Convert to Task",()=>{
-            data("priorities").push({id:id(),title:preview(x.text || x.title),date:day(),done:false});
-            ui.message = "Copied to Tasks";
-          })],
-        ]));
-        rows.append(row);
-      }
-      if (!visible.length) rows.append(node("p", entries.length ? "No matching thoughts." : "No saved thoughts yet."));
-    }
-    find.oninput = filter.onchange = draw;
-    draw();
-    if (!ui.open || status.textContent === "Thought saved") writing.focus({preventScroll:true});
   }
   function grocery(root) {
     const list = data("shoppingList");
@@ -885,7 +742,131 @@
     root.append(p);
   }
   function journal(root) {
-    window.RoseDiary.paint(root, {node,button,line,menu,compact,change,day,id,now,preview});
+    const list = data("journal");
+    const p = panel(
+      "Journal",
+      dateText(journalDate) +
+        " · " +
+        list.filter((x) => !x.archived).length +
+        " entries",
+      button("+ New entry", () => editor(), true),
+    );
+    function editor(x) {
+      const ed = editForm(
+        "Journal entry",
+        [
+          ["date", "Date", "date", x?.date || journalDate, [], true],
+          [
+            "mood",
+            "Feeling",
+            "select",
+            x?.mood || "",
+            [
+              "",
+              "Happy",
+              "Calm",
+              "Grateful",
+              "Hopeful",
+              "Tired",
+              "Sad",
+              "Anxious",
+              "Other",
+            ],
+          ],
+          ["title", "Title", "text", x?.title],
+          ["text", "Writing", "textarea", x?.text, [], true],
+        ],
+        (v) =>
+          change("Save journal entry", () => {
+            if (x) Object.assign(x, v, { updatedAt: now() });
+            else list.push({ id: id(), ...v, updatedAt: now() });
+          }),
+        "Save entry",
+      );
+      const writing = ed.fields.text;
+      const controls = line();
+      for (const [label, opts, prop] of [
+        ["Font", ["serif", "sans-serif", "cursive"], "fontFamily"],
+        ["Size", ["16px", "18px", "20px", "24px"], "fontSize"],
+        ["Spacing", ["1.5", "1.8", "2"], "lineHeight"],
+      ]) {
+        const [l, i] = field(
+          label,
+          "select",
+          state.journalWriting?.[prop] || opts[0],
+          opts,
+        );
+        i.onchange = () => {
+          writing.style[prop] = i.value;
+          (state.journalWriting ??= {})[prop] = i.value;
+          save();
+        };
+        writing.style[prop] = i.value;
+        controls.append(l);
+      }
+      const [cl, ci] = field(
+        "Writing color",
+        "color",
+        state.journalWriting?.color || "#32234f",
+      );
+      ci.onchange = () => {
+        writing.style.setProperty("color", ci.value, "important");
+        (state.journalWriting ??= {}).color = ci.value;
+        save();
+      };
+      controls.append(cl);
+      ed.form.prepend(
+        disclosure("Writing options", "journal-options", [controls]),
+      );
+    }
+    p.append(
+      tabs(["Calendar", "Entries"], journalView, (v) => {
+        journalView = v;
+        render();
+      }),
+    );
+    if (journalView === "Calendar") {
+      const base = new Date(journalDate + "T12:00:00");
+      p.append(
+        monthGrid(
+          base,
+          journalDate,
+          (d) => {
+            journalDate = d;
+            render();
+          },
+          (d) => (list.some((x) => !x.archived && x.date === d) ? "•" : ""),
+        ),
+      );
+    }
+    const entries = list.filter(
+      (x) =>
+        !x.archived && (journalView === "Entries" || x.date === journalDate),
+    );
+    for (const x of entries)
+      p.append(
+        compact(
+          { ...x, title: x.title || "Journal entry" },
+          dateText(x.date) + " · " + (x.mood || "") + " · " + preview(x.text),
+          genericActions(list, x, () => editor(x)),
+        ),
+      );
+    if (!entries.length)
+      p.append(
+        empty(
+          "No entries for this date. Start a Journal entry when you’re ready.",
+        ),
+      );
+    p.append(
+      archive(list, (x) =>
+        compact(
+          x,
+          dateText(x.date),
+          genericActions(list, x, () => editor(x)),
+        ),
+      ),
+    );
+    root.append(p);
   }
   function monthGrid(base, chosen, pick, extra) {
     const wrap = node("div");
@@ -935,115 +916,138 @@
     return wrap;
   }
   function calendar(root) {
-    const p = node("section", undefined, "pl-calendar");
-    const mode = ["Year","Month","Week","Day"].includes(view)?view:"Month";
-    const date = new Date(selected+"T12:00:00"), year=date.getFullYear(), m=date.getMonth();
-    const week = shift(selected,-date.getDay());
+    const p = panel(
+      "Calendar",
+      "",
+      button("+ Add event", () => eventEditor(), true),
+    );
+    const mode = ["Day", "Month", "Week", "Year"].includes(view)
+      ? view
+      : "Month";
+    p.append(
+      tabs(["Day", "Month", "Week", "Year"], mode, (v) => {
+        view = v;
+        render();
+      }),
+    );
+    p.append(
+      line(
+        button("Today", () => {
+          selected = day();
+          month = new Date();
+          render();
+        }),
+        node("strong", dateText(selected)),
+      ),
+    );
+    const eventsOn = (d) => data("events").filter((x) => repeatsOn(x, d));
+    function eventButton(x) {
+      const b = button(
+        (x.allDay || !x.time ? "All day · " : x.time + " · ") + x.title,
+        () => eventEditor(x),
+      );
+      b.className = "mr-event";
+      if (x.color) b.style.setProperty("--event-color", x.color);
+      return b;
+    }
     function pick(d) {
-      selected=d;
-      month=new Date(d+"T12:00:00");
+      selected = d;
+      month = new Date(d + "T12:00:00");
       render();
     }
-    function move(n) {
-      if(mode==="Year") pick(localDate(new Date(year+n,0,1)));
-      else if(mode==="Month") pick(localDate(new Date(year,m+n,1)));
-      else pick(shift(selected,n*(mode==="Week"?7:1)));
-    }
-    const fmt=(d,options)=>new Date(d+"T12:00:00").toLocaleDateString("en-US",options);
-    const stamp=d=>fmt(d,{month:"short",day:"numeric",year:"numeric"});
-    const chooser=node("label",mode==="Week"?stamp(week)+" – "+stamp(shift(week,6)):
-      mode==="Year"?String(year):mode==="Month"?fmt(selected,{month:"long",year:"numeric"}):stamp(selected),"pl-date");
-    const input=node("input");
-    input.type=mode==="Month"?"month":mode==="Year"?"number":"date";
-    input.dataset.usDatePicker="true";
-    input.setAttribute("aria-label","Choose "+mode.toLowerCase());
-    input.value=mode==="Year"?year:mode==="Month"?selected.slice(0,7):selected;
-    if(mode==="Year"){
-      chooser.textContent="";
-      input.min=1000;input.max=9999;
-      input.onkeydown=e=>{if(e.key==="Enter")input.blur()};
-    }else input.onclick=()=>input.showPicker?.();
-    input.onchange=()=>{if(input.value&&input.validity.valid)pick(input.value+(mode==="Year"?"-01-01":mode==="Month"?"-01":""))};
-    chooser.append(input);
-    const arrow=n=>{
-      const b=button(n<0?"‹":"›",()=>move(n));
-      b.setAttribute("aria-label",(n<0?"Previous ":"Next ")+mode.toLowerCase());return b;
-    };
-    const tools=line(tabs(["Day","Week","Month","Year"],mode,v=>{
-      if(v===mode)return;
-      view=v;pick(v==="Year"?day():selected);
-    }),line(arrow(-1),button("Today",()=>pick(day())),chooser,arrow(1)),button("+ Add event",()=>eventEditor(),true));
-    tools.classList.add("pl-tools");
-    p.append(tools);
-    const eventsOn=d=>data("events").filter(x=>repeatsOn(x,d)).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
-    const untimed=x=>x.allDay||!x.time;
-    function eventButton(x){
-      const b=button((untimed(x)?"":calendarTimeRange(x)+" · ")+x.title,()=>eventEditor(x));
-      b.className="pl-event";b.style.setProperty("--edge",x.color||"var(--accent,#9267cf)");return b;
-    }
-    const days=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-    if(mode==="Year"||mode==="Month"){
-      const mini=mode==="Year", grid=node("div",undefined,mini?"pl-year":"pl-month");
-      for(let i=mini?0:m;i<=(mini?11:m);i++){
-        const first=new Date(year,i,1), offset=first.getDay(), count=new Date(year,i+1,0).getDate();
-        const box=mini?button("",()=>{view="Month";pick(localDate(first))}):grid;
-        if(mini){
-          box.append(node("strong",fmt(localDate(first),{month:"long",year:"numeric"})));
-          grid.append(box);
-        }
-        box.style.setProperty("--weeks",mini?6:Math.ceil((offset+count)/7));
-        days.forEach(d=>box.append(node("b",mini?d.slice(0,2):d)));
-        for(let j=1-offset;j<=count;j++){
-          if(j<1){box.append(node("span"));continue}
-          const d=localDate(new Date(year,i,j)), items=eventsOn(d);
-          const cell=mini?node("span",j):button("",()=>{view="Day";pick(d)});
-          if(!mini){
-            cell.setAttribute("aria-label",stamp(d));
-            cell.append(node("strong",j));
-            for(const x of items){
-              const tag=node("span",x.title,"pl-event");
-              tag.style.setProperty("--edge",x.color||"var(--accent,#9267cf)");cell.append(tag);
-            }
-          }else if(items.length)cell.className="pl-mark";
-          if(d===day())cell.setAttribute("aria-current","date");
-          box.append(cell);
-        }
+    if (mode === "Month")
+      p.append(
+        monthGrid(new Date(selected + "T12:00:00"), selected, (d) => { view = "Day"; pick(d); }, (d) => {
+          const list = node("span", undefined, "mr-events");
+          eventsOn(d).forEach((x) => {
+            const b = node("span", x.title, "mr-event-name");
+            b.title = x.title;
+            if (x.color) b.style.borderLeftColor = x.color;
+            list.append(b);
+          });
+          const more = node("span", "", "mr-event-more"); list.append(more);
+          requestAnimationFrame(() => {
+            if (!list.isConnected) return;
+            const fit = () => {
+              const items = [...list.querySelectorAll(".mr-event-name")];
+              items.forEach(el => el.hidden = false); more.hidden = true;
+              const available = list.parentElement.clientHeight - 40;
+              let count = Math.max(0, Math.floor((available - 24) / 25));
+              if (items.length * 25 <= available) count = items.length;
+              items.forEach((el,i) => el.hidden = i >= count);
+              more.textContent = "+" + Math.max(0,items.length-count);
+              more.hidden = items.length <= count;
+            };
+            fit();
+            const observer = new ResizeObserver(() => { if (!list.isConnected) observer.disconnect(); else fit(); });
+            observer.observe(list.parentElement);
+          });
+          return list;
+        }),
+      );
+    else if (mode === "Year") {
+      const year = new Date(selected + "T12:00:00").getFullYear();
+      p.append(
+        line(
+          button("Previous year", () => pick(year - 1 + selected.slice(4))),
+          node("strong", String(year)),
+          button("Next year", () => pick(year + 1 + selected.slice(4))),
+        ),
+      );
+      const grid = node("div", undefined, "mr-year");
+      for (let m = 0; m < 12; m++)
+        grid.append(
+          monthGrid(
+            new Date(year, m, 1),
+            selected,
+            (d) => {
+              selected = d;
+              view = "Day";
+              render();
+            },
+            (d) => (eventsOn(d).length ? "•" : ""),
+          ),
+        );
+      p.append(grid);
+    } else {
+      const start = new Date(selected + "T12:00:00");
+      if (mode === "Week")
+        start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      p.append(
+        line(
+          button("Previous " + mode.toLowerCase(), () =>
+            pick(shift(selected, mode === "Week" ? -7 : -1)),
+          ),
+          button("Next " + mode.toLowerCase(), () =>
+            pick(shift(selected, mode === "Week" ? 7 : 1)),
+          ),
+        ),
+      );
+      const grid = node("div", undefined, mode === "Week" ? "mr-week" : "");
+      for (let i = 0; i < (mode === "Week" ? 7 : 1); i++) {
+        const d = shift(localDate(start), i),
+          box = node("section", undefined, "mr-day");
+        box.append(node("h3", dateText(d)), node("h4", "All-day"));
+        const events = eventsOn(d);
+        const untimed = events.filter((x) => x.allDay || !x.time);
+        box.append(
+          ...(untimed.length
+            ? untimed.map(eventButton)
+            : [empty("No all-day events.")]),
+        );
+        box.append(node("h4", "Timed events"));
+        box.append(
+          ...events
+            .filter((x) => !x.allDay && x.time)
+            .sort((a, b) => a.time.localeCompare(b.time))
+            .map(eventButton),
+        );
+        grid.append(box);
       }
       p.append(grid);
-    }else if(mode==="Week"){
-      const grid=node("div",undefined,"pl-week");
-      const dates=days.map((_,i)=>shift(week,i)), lists=dates.map(eventsOn);
-      grid.append(node("b",""));
-      dates.forEach((d,i)=>{
-        const b=button(days[i]+" "+fmt(d,{month:"short",day:"numeric"}),()=>{view="Day";pick(d)});
-        if(d===day())b.setAttribute("aria-current","date");grid.append(b);
-      });
-      for(let h=-1;h<24;h++){
-        const label=node("b",h<0?"All-day":calendarClockLabel(h+":00"));
-        grid.append(label);
-        for(const list of lists){
-          const cell=node("div");
-          cell.append(...list.filter(x=>untimed(x)?h===-1:Number(x.time.split(":")[0])===h).map(eventButton));
-          grid.append(cell);
-        }
-        if(h===8)requestAnimationFrame(()=>grid.scrollTop=label.offsetTop-grid.children[0].offsetHeight-grid.children[8].offsetHeight);
-      }
-      p.append(grid);
-    }else{
-      const list=eventsOn(selected);
-      for(const [heading,allDay] of [["All-day",true],["Timed events",false]]){
-        const items=list.filter(x=>!!untimed(x)===allDay);
-        p.append(node("h3",heading),...(items.length?items.map(eventButton):[empty(allDay?"No all-day events.":"No timed events.")]));
-      }
     }
-    const surface=p.querySelector(".pl-month,.pl-week,.pl-year");
-    if(surface)requestAnimationFrame(()=>{
-      if(!surface.isConnected)return;
-      const top=surface.getBoundingClientRect().top+window.scrollY;
-      surface.style.setProperty("--space","calc(100dvh - "+(top+80)+"px)");
-    });
     const schedule = disclosure(
-      "All Entries",
+      "All entries",
       "calendar-entries",
       data("events").map((x) =>
         compact(
@@ -1165,18 +1169,14 @@
         }),
       );
   }
-  function blog(host) {
-    const root = MyGlow.paint(host, {node,button,change,editForm,id,dateText,image,
-      reset:()=>{opened=null;view="";},
-      read:x=>{opened=x.id;},create:mode=>editor(null,mode)});
-
+  function blog(root) {
     const list = data("blogPosts"),
       p = panel(
         "My Blog",
         "Your stories, thoughts, and discoveries.",
         button("+ New post", () => editor(), true),
       );
-    function editor(x,mode) {
+    function editor(x) {
       const text =
         x?.blocks
           ?.filter((b) => b.type === "text")
@@ -1189,9 +1189,9 @@
       const f = editForm(
         x ? "Edit post" : "New post",
         [
-          ["title", "Title", "text", x?.title, [], mode!=="image" && !(x && !x.title)],
+          ["title", "Title", "text", x?.title, [], true],
           ["date", "Date", "date", x?.date?.slice(0, 10) || day()],
-          ["article", "Article", "textarea", text, [], mode!=="image" && !(oldImage && !text)],
+          ["article", "Article", "textarea", text, [], true],
           [
             "image",
             "Image URL",
@@ -1203,7 +1203,7 @@
             "Category",
             "select",
             x?.category || "Personal",
-            [...new Set(["Personal","Faith","Technology","Family","Other",...list.map(x=>x.category).filter(Boolean)])],
+            ["Personal", "Faith", "Technology", "Family", "Other"],
           ],
           [
             "tags",
@@ -1214,87 +1214,62 @@
           ["draft", "Save as draft", "checkbox", x?.draft ?? true],
         ],
         (v) => {
-          if((mode==="both"||mode==="image")&&!v.image)throw Error("Choose an image or enter its URL.");
-          if(!v.article&&!v.image&&!oldImage)throw Error("Add text or an image.");
-          const blocks = structuredClone(x?.blocks || []);
-          const body = blocks.filter(block=>block.type==="text");
-          if (!body.length && v.article) blocks.unshift({type:"text",text:v.article});
-          else if (v.article !== text.trim()) {
-            // Preserve interleaved photo positions and metadata across edits.
-            const parts=v.article.split(/\n\n/);
-            body.forEach((block,i)=>{
-              block.text=i===body.length-1?parts.slice(i).join("\n\n"):parts[i]||"";
-            });
-          }
-          const first=blocks.find(block=>block.type==="image");
-          if(first && v.image && (!x?.image || first.src===x.image))first.src=v.image;
-          const updated={
-            ...x,id:x?.id||id(),title:v.title,date:v.date,category:v.category,
-            tags:v.tags.split(",").map(t=>t.trim()).filter(Boolean),
-            draft:v.draft,image:v.image||oldImage,blocks,updatedAt:now(),
-          };
-          if(x?.text!==undefined)updated.text=v.article;
-          const bundle=DashboardSyncBridge.snapshot();
-          bundle.state.blogPosts=x?list.map(post=>post===x?updated:post):[...list,updated];
-          if(JSON.stringify(updated).length>JSON.stringify(x||{}).length)DashboardSyncCore.encode(bundle);
           change(v.draft ? "Save draft" : "Publish post", () => {
-            if(x)Object.assign(x,updated);
-            else list.push(updated);
+            const values = {
+              title: v.title,
+              date: v.date,
+              category: v.category,
+              tags: v.tags
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean),
+              draft: v.draft,
+              image: v.image || oldImage,
+              blocks: [
+                { type: "text", text: v.article },
+                ...(x?.blocks
+                  ?.filter((b) => b.type !== "text")
+                  .map((b, i) =>
+                    i === 0 && b.type === "image" && v.image
+                      ? { ...b, src: v.image }
+                      : b,
+                  ) ||
+                  (v.image || oldImage
+                    ? [{ type: "image", src: v.image || oldImage }]
+                    : [])),
+              ],
+              updatedAt: now(),
+            };
+            if (x) {
+              if (!x.redesignOriginalBlocks)
+                x.redesignOriginalBlocks = structuredClone(x.blocks || []);
+              Object.assign(x, values);
+            } else list.push({ id: id(), ...values });
           });
         },
-        x && !x.draft ? "Publish" : "Save draft",
+        "Save draft",
       );
       const publish = button("Publish", () => {
         f.fields.draft.checked = false;
         f.form.requestSubmit();
       });
       f.form.append(publish);
-      f.fields.draft.onchange = () => {
-        publish.hidden=!f.fields.draft.checked;
-        f.form.querySelector("[type=submit]").textContent=publish.hidden?"Publish":"Save draft";
-      };
-      f.fields.draft.onchange();
-      f.dialog.classList.add("mg-dialog");
-      const [label,upload]=field("Upload image","file");
-      if(mode==="text"){
-        f.fields.image.parentElement.hidden=true;
-        label.hidden=true;
-      }
-      if(mode==="image"){
-        f.fields.article.parentElement.hidden=true;
-        f.fields.title.placeholder="Optional";
-      }
-      upload.accept="image/png,image/jpeg,image/webp";
-      const preview=node("img");
-      preview.alt="Post preview";
-      if(oldImage){preview.src=oldImage;f.form.prepend(preview)}
-      upload.onchange=async()=>{
-        if(!upload.files.length)return;
-        const submit=f.form.querySelector("[type=submit]");
-        publish.disabled=submit.disabled=true;
-        try{
-          const src=await MyGlow.resize(upload.files[0],720);
-          preview.src=src;
-          f.form.prepend(preview);
-          f.fields.image.type="hidden";
-          f.fields.image.value=src;
-          f.fields.image.parentElement.hidden=true;
-        }catch(e){alert(e.message)}
-        finally{publish.disabled=submit.disabled=false}
-      };
-      f.form.querySelector(".mr-fields").append(label);
-
+      f.fields.draft.onchange = () =>
+        (f.form.querySelector("[type=submit]").textContent = f.fields.draft
+          .checked
+          ? "Save draft"
+          : "Publish");
+      addPhotoPicker(f, "image");
     }
     function read(x) {
       opened = x.id;
       render();
     }
-    if(!root)return;
     if (opened) {
       const x = list.find((x) => x.id === opened);
       if (x) {
         p.append(
-          button("Back to My Blog", () => {
+          button("Back to blog", () => {
             opened = null;
             render();
           }),
@@ -1302,8 +1277,7 @@
           node("small", dateText(x.date || x.createdAt)),
           button("Edit", () => editor(x)),
         );
-        if (x.image && !x.blocks?.some(b=>b.src===x.image)) p.append(image(x.image, x.title));
-        if (!x.blocks?.some(b=>b.type==="text") && x.text) p.append(node("p",x.text,"mr-article"));
+        if (x.image) p.append(image(x.image, x.title));
         for (const b of x.blocks || []) {
           if (b.type === "text") p.append(node("p", b.text, "mr-article"));
           else if (b.type === "image")
@@ -1316,7 +1290,7 @@
     const current = view || "All posts";
     p.append(
       tabs(
-        [...new Set(["All posts","Personal","Faith","Technology","Family","Other",...list.map(x=>x.category).filter(Boolean)])],
+        ["All posts", "Personal", "Faith", "Technology", "Family", "Other"],
         current,
         (v) => {
           view = v;
@@ -1393,45 +1367,192 @@
     editor.form.querySelector(".mr-fields").append(l);
   }
   function habits(root) {
-    const list=data("habits"), filter=view||"All Habits";
+    const list = data("habits"),
+      filter = view || "All habits",
+      p = panel(
+        "Habit Tracker",
+        "Small steps, kept over time.",
+        button("+ Add habit", () => editor(), true),
+      );
+    p.append(
+      tabs(["All habits", "Building", "Breaking"], filter, (v) => {
+        view = v;
+        render();
+      }),
+    );
     function editor(x) {
-      const start=HabitGlass.instant(x?.start||day());
-      const date=Number.isFinite(+start)?localDate(start):day();
-      const time=Number.isFinite(+start)?start.toTimeString().slice(0,5):"00:00";
-      const f=editForm(x?"Edit Habit":"Add Habit",[
-        ["name","Name","text",x?.name,[],true],
-        ["mode","Goal","select",x?(x.mode==="build"?"build":"stop"):(filter==="Breaking"?"stop":"build"),[["build","Build"],["stop","Break"]]],
-        ["type","Category","text",x?.type||"Personal"],
-        ["icon","Illustration","select",x?HabitGlass.illustration(x):"Automatic",["Automatic",...HabitGlass.icons]],
-        ["start","Start date","date",date,[],true],
-        ["time","Start time","time",time,[],true],
-        ["cost","Cost saved ($)","number",x?.cost??0],
-        ["period","Rate","select",x?.period||"daily",["daily","weekly","monthly"]],
-        ["notes","Notes","textarea",x?.notes],
-      ],v=>{
-        if(!v.name)throw Error("Enter a habit name.");
-        const {time:clock,...values}=v;
-        values.start=x?.start&&v.start===date&&clock===time?x.start:v.start+"T"+clock+":00";
-        values.cost=Math.max(0,Number(v.cost));
-        change("Save habit",()=>{
-          if(x)Object.assign(x,values);
-          else list.push({id:id(),...values,checks:[]});
-          if(filter!=="All Habits")view=v.mode==="build"?"Building":"Breaking";
-        });
-      },"Save habit");
-      f.dialog.classList.add("hg-dialog");
-      const categories=node("datalist");categories.id="hg-categories";
-      for(const label of new Set(["Health","Faith","Personal","Home","Work","Finance","Other","Smoking / vaping","Alcohol","Food / drinks","Shopping / spending","Subscriptions","Gambling","Screen time","Exercise","Hydration","Reading","Prayer","Sleep",...list.map(h=>h.type).filter(Boolean)]))
-        categories.append(new Option(label,label));
-      f.form.append(categories);f.fields.type.setAttribute("list",categories.id);
-      f.fields.cost.min="0";
-      f.fields.mode.onchange=()=>{
-        for(const k of ["cost","period"])f.fields[k].closest("label").hidden=f.fields.mode.value==="build";
-      };
-      f.fields.mode.onchange();f.fields.name.focus();
+      const f = editForm(
+        x ? "Edit habit" : "Add habit",
+        [
+          ["name", "Name", "text", x?.name, [], true],
+          [
+            "mode",
+            "Goal",
+            "select",
+            x?.mode || "build",
+            [
+              ["build", "Build"],
+              ["stop", "Break"],
+            ],
+          ],
+          [
+            "type",
+            "Category",
+            "select",
+            x?.type || "Personal",
+            ["Health", "Faith", "Personal", "Home", "Work", "Finance", "Other"],
+          ],
+          ["start", "Start date", "date", x?.start?.slice(0, 10) || day()],
+          ["cost", "Cost saved ($)", "number", x?.cost || 0],
+          [
+            "period",
+            "Rate",
+            "select",
+            x?.period || "daily",
+            ["daily", "weekly", "monthly"],
+          ],
+          ["notes", "Notes", "textarea", x?.notes],
+        ],
+        (v) =>
+          change("Save habit", () => {
+            const values = {
+              ...v,
+              start: v.start + "T00:00:00",
+              cost: Math.max(0, v.cost),
+            };
+            if (x) Object.assign(x, values);
+            else list.push({ id: id(), ...values, checks: [] });
+          }),
+      );
+      function conditional() {
+        for (const k of ["cost", "period"])
+          f.fields[k].closest("label").hidden = f.fields.mode.value === "build";
+      }
+      f.fields.mode.onchange = conditional;
+      conditional();
     }
-    HabitGlass.paint(root,{node,button,line,menu,change,editForm,removeItem,id,day,now,shift,dateText,filter,
-      setFilter:value=>{view=value;render()},editor,list});
+    function row(x) {
+      const checks = [
+        ...new Set(x.checkIns || x.checks || x.checkins || []),
+      ].sort();
+      let streak = 0;
+      let d = checks.includes(day()) ? day() : shift(day(), -1);
+      while (checks.includes(d)) {
+        streak++;
+        d = shift(d, -1);
+      }
+      let best = 0,
+        run = 0,
+        prev = "";
+      for (const d of checks) {
+        run = prev && shift(prev, 1) === d ? run + 1 : 1;
+        best = Math.max(best, run);
+        prev = d;
+      }
+      const built = x.mode === "build",
+        stats = window.HabitTrackerMath?.stats(x) || { saved: 0 };
+      const elapsed = Math.max(
+        0,
+        Math.floor((Date.now() - new Date(x.start)) / 864e5),
+      );
+      const detail =
+        (x.type || "Personal") +
+        " · " +
+        (built ? "Building" : "Breaking") +
+        (x.paused ? " · Paused" : "") +
+        " · " +
+        (built
+          ? "Streak " + streak + " · Best " + best
+          : "Since " +
+            dateText(x.start) +
+            " · " +
+            elapsed +
+            " days · " +
+            money(stats.saved) +
+            " saved · " +
+            money(Number(x.cost || 0)) +
+            "/" +
+            x.period);
+      const checkToday = () =>
+        change("Habit check-in", () => {
+          const values = new Set(x.checkIns || x.checks || x.checkins || []);
+          values.has(day()) ? values.delete(day()) : values.add(day());
+          x.checkIns = [...values];
+          x.checks = x.checkIns;
+        });
+      const r = compact(
+        x,
+        detail,
+        menu([
+          ["Open", () => readRecord({ ...x, title: x.name })],
+          ["Edit", () => editor(x)],
+          ["Check in / Undo", checkToday],
+          [
+            x.paused ? "Resume" : "Pause",
+            () => change("Pause habit", () => (x.paused = !x.paused)),
+          ],
+          [
+            "Restart",
+            () => {
+              if (
+                confirm(
+                  "Restart the streak from today? Previous check-ins will be retained in history.",
+                )
+              )
+                change("Restart habit", () => {
+                  (x.previousChecks ??= []).push(
+                    ...(x.checkIns || x.checks || []),
+                  );
+                  x.checkIns = [];
+                  x.checks = [];
+                  x.start = now();
+                });
+            },
+          ],
+          [
+            isArchived(x) ? "Restore" : "Archive",
+            () => change("Archive habit", () => (x.archived = !x.archived)),
+          ],
+          ["Delete", () => removeItem(list, x, "habit")],
+        ]),
+      );
+      if (built) {
+        const todayButton = button(
+          checks.includes(day())
+            ? "Completed today · Undo check-in"
+            : "Check in today",
+          checkToday,
+        );
+        todayButton.disabled = Boolean(x.paused);
+        r.append(todayButton);
+        const dates = node("div", undefined, "mr-week-checks");
+        for (let i = 6; i >= 0; i--) {
+          const d = shift(day(), -i),
+            b = button(dateText(d) + (checks.includes(d) ? " ✓" : ""), () =>
+              change("Habit check-in", () => {
+                const s = new Set(x.checkIns || x.checks || []);
+                s.has(d) ? s.delete(d) : s.add(d);
+                x.checkIns = [...s];
+                x.checks = x.checkIns;
+              }),
+            );
+          b.setAttribute("aria-pressed", String(checks.includes(d)));
+          dates.append(b);
+        }
+        r.append(dates);
+      }
+      return r;
+    }
+    const visible = list.filter(
+      (x) =>
+        !x.archived &&
+        (filter === "All habits" ||
+          (filter === "Building" ? x.mode === "build" : x.mode !== "build")),
+    );
+    p.append(...visible.map(row));
+    if (!visible.length) p.append(empty("Add a habit to begin tracking."));
+    p.append(archive(list, row));
+    root.append(p);
   }
   function chores(root) {
     const list = data("chores"),
@@ -2723,7 +2844,36 @@
     output.setAttribute("aria-label", "Time remaining");
     ring.append(output);
     p.append(ring);
-    timerOptions(p, t, modes);
+    const task = node("select");
+    task.setAttribute("aria-label", "Choose something to focus on");
+    task.add(new Option("Choose a task (optional)", ""));
+    for (const [key, label] of [
+      ["priorities", "Task"],
+      ["projects", "Project"],
+      ["chores", "Chore"],
+      ["notes", "Brain Dump"],
+    ])
+      for (const x of data(key).filter(
+        (x) =>
+          !x.archived &&
+          !x.done &&
+          (key !== "notes" || x.noteSection === "brain-dump"),
+      ))
+        task.add(new Option(label + " · " + titleOf(x), key + ":" + x.id));
+    task.value = t.task || "";
+    task.onchange = () => {
+      t.task = task.value;
+      save();
+    };
+    const quick = node("input");
+    quick.placeholder = "Or enter a quick task";
+    quick.setAttribute("aria-label", "Quick focus task");
+    quick.value = t.quick || "";
+    quick.onchange = () => {
+      t.quick = quick.value;
+      save();
+    };
+    p.append(line(task, quick));
     const controls = line(
       button(
         t.end
@@ -2765,137 +2915,6 @@
       ),
     );
     p.append(controls);
-    root.append(p);
-    tickTimer();
-  }
-  function unwind(root) {
-    const t = timerModel();
-    const scene = node("section", undefined, "fu-page");
-    const appearance = state.redesignAppearance;
-    if (appearance?.studio?.images?.Body?.mode !== "custom" && !(appearance?.studio?.regions || appearance?.regions)?.Body && document.body.dataset.dashboardTheme !== "oz")
-      scene.classList.add("fu-palace");
-    scene.innerHTML = `
-      <div class="fu-banner"><h1>Focus &amp; Unwind</h1>Focus, Play, Relax — Your Time, Your Way.</div>
-      <div class="fu-row">
-        <section class="fu-frame">
-          <h2>Focus Timer</h2>
-          <div class="fu-clock">
-            <button aria-label="Subtract a minute">−</button>
-            <output data-focus-clock aria-label="Time remaining" aria-live="off"></output>
-            <button aria-label="Add a minute">+</button>
-          </div>
-          <div class="fu-minutes"></div>
-          <div class="fu-controls"><button>Start</button><button>Reset</button></div>
-          <details><summary>Timer options &amp; history</summary></details>
-        </section>
-        <button class="fu-frame">
-          <h2>Little Joys</h2><span>Find a little peace</span>
-          <img src="./assets/focus-unwind/garden.png" alt="">
-        </button>
-        <button class="fu-frame">
-          <h2>Games</h2><span>Play and explore</span>
-          <img src="./assets/focus-unwind/play.webp" alt="">
-        </button>
-      </div>`;
-    const [joy, games] = scene.querySelectorAll("button.fu-frame");
-    joy.onclick = () => go("Time for You");
-    games.onclick = () => { go("Games"); document.getElementById("glowPlayTab")?.click(); };
-    const presets = scene.querySelector(".fu-minutes");
-    const [minus, plus, start, reset] = scene.querySelectorAll("section button");
-    const duration = () => t.minutes[t.mode];
-    function update() {
-      start.textContent = t.end ? "Pause" : t.remaining && t.remaining < duration()*60000 ? "Resume" : "Start";
-      for (const b of presets.querySelectorAll("button")) {
-        b.disabled = !!t.end;
-        b.setAttribute("aria-pressed", Number(b.value) === duration());
-      }
-      input.disabled = !!t.end;
-      input.value = duration();
-      minus.disabled = !!t.end || duration() <= 1;
-      plus.disabled = !!t.end || duration() >= 240;
-      tickTimer();
-    }
-    function setMinutes(value) {
-      if (t.end) return;
-      if (Number.isInteger(value) && value >= 1 && value <= 240) {
-        t.mode = "focus";
-        t.minutes.focus = value;
-        t.remaining = value * 60000;
-        save();
-      }
-      update();
-    }
-    for (const n of [5,15,25,30,60]) {
-      const b = button(n + " min", () => setMinutes(n));
-      b.value = n;
-      presets.append(b);
-    }
-    const input = node("input");
-    input.type = "number";
-    input.min = 1;
-    input.max = 240;
-    input.setAttribute("aria-label", "Custom minutes");
-    input.onchange = () => setMinutes(input.valueAsNumber);
-    input.title = "Custom minutes (1–240)";
-    presets.append(input);
-    minus.onclick = () => setMinutes(duration()-1);
-    plus.onclick = () => setMinutes(duration()+1);
-    start.onclick = () => {
-      if (t.end) {
-        t.remaining = Math.max(0, t.end - Date.now());
-        t.end = 0;
-      } else {
-        t.flexible = true;
-        t.remaining ||= duration()*60000;
-        t.sessionDuration = duration()*60000;
-        t.end = Date.now() + t.remaining;
-        t.started = now();
-      }
-      save();
-      update();
-    };
-    reset.onclick = () => {
-      t.end = 0;
-      t.remaining = duration()*60000;
-      save();
-      update();
-    };
-    timerOptions(scene.querySelector("details"), t);
-
-    root.append(scene);
-    update();
-  }
-  function timerOptions(p, t, modes) {
-    const task = node("select");
-    task.setAttribute("aria-label", "Choose something to focus on");
-    task.add(new Option("Choose a task (optional)", ""));
-    for (const [key, label] of [
-      ["priorities", "Task"],
-      ["projects", "Project"],
-      ["chores", "Chore"],
-      ["notes", "Brain Dump"],
-    ])
-      for (const x of data(key).filter(
-        (x) =>
-          !x.archived &&
-          !x.done &&
-          (key !== "notes" || x.noteSection === "brain-dump"),
-      ))
-        task.add(new Option(label + " · " + titleOf(x), key + ":" + x.id));
-    task.value = t.task || "";
-    task.onchange = () => {
-      t.task = task.value;
-      save();
-    };
-    const quick = node("input");
-    quick.placeholder = "Or enter a quick task";
-    quick.setAttribute("aria-label", "Quick focus task");
-    quick.value = t.quick || "";
-    quick.onchange = () => {
-      t.quick = quick.value;
-      save();
-    };
-    p.append(line(task, quick));
     const sessions = t.sessions.filter((x) => x.date === day()),
       dates = [
         ...new Set(
@@ -2924,7 +2943,7 @@
       ),
     );
     const settings = disclosure("Timer settings", "focus-settings");
-    for (const [key, label] of modes || []) {
+    for (const [key, label] of modes) {
       const [l, i] = field(label + " minutes", "number", t.minutes[key]);
       i.min = 1;
       i.max = 240;
@@ -2946,7 +2965,6 @@
       ["continuePages", "Continue across pages"],
       ["mini", "Mini timer"],
     ]) {
-      if (!modes && ["continuePages", "autoStart"].includes(key)) continue;
       const [l, i] = field(label, "checkbox", t.settings[key]);
       i.onchange = async () => {
         if (key === "notifications" && i.checked && "Notification" in window) {
@@ -2979,6 +2997,8 @@
           ),
       ),
     );
+    root.append(p);
+    tickTimer();
   }
   function tickTimer() {
     if (document.body.classList.contains("fb-account-locked")) return;
@@ -3001,22 +3021,17 @@
         task,
       });
       if (finished === "focus") t.cycles++;
-      if (t.flexible) {
-        t.remaining = 0;
-        t.end = 0;
-      } else {
-        t.mode =
-          finished === "focus"
-            ? t.cycles % 4 === 0
-              ? "long"
-              : "short"
-            : "focus";
-        t.remaining = t.minutes[t.mode] * 60000;
-        t.end = t.settings.autoStart ? Date.now() + t.remaining : 0;
-        if (t.end) {
-          t.started = now();
-          t.sessionDuration = t.remaining;
-        }
+      t.mode =
+        finished === "focus"
+          ? t.cycles % 4 === 0
+            ? "long"
+            : "short"
+          : "focus";
+      t.remaining = t.minutes[t.mode] * 60000;
+      t.end = t.settings.autoStart ? Date.now() + t.remaining : 0;
+      if (t.end) {
+        t.started = now();
+        t.sessionDuration = t.remaining;
       }
       if (
         t.settings.notifications &&
@@ -3024,7 +3039,7 @@
         Notification.permission === "granted"
       )
         new Notification("Focus Timer", {
-          body: t.flexible ? "Timer complete." :
+          body:
             finished === "focus"
               ? "Focus session complete. Time for a break."
               : "Break complete.",
@@ -3070,7 +3085,7 @@
     let mini = $("#masterMiniTimer");
     if (
       t.settings.mini &&
-      (t.end || (t.remaining > 0 && t.remaining !== t.minutes[t.mode] * 60000)) &&
+      (t.end || t.remaining !== t.minutes[t.mode] * 60000) &&
       page !== "Focus timer"
     ) {
       if (!mini) {
@@ -3158,7 +3173,7 @@
       if (
         !(d instanceof HTMLDetailsElement) ||
         !d.isConnected ||
-        d.closest(".mr-menu,.bre-task-menu,.finance-add-menu,.cf-row-menu,.cf-add-menu") ||
+        d.closest(".mr-menu,.cf-row-menu,.cf-add-menu") ||
         d.dataset.mrFold
       )
         return;
@@ -3547,7 +3562,7 @@
     Overview: home,
     Projects: projects,
     "Quick notes": (r) => notes(r),
-    "Brain Dump": brainDump,
+    "Brain Dump": (r) => notes(r, true),
     "Shopping List": grocery,
     Journal: journal,
     Calendar: calendar,
@@ -3558,7 +3573,7 @@
     "Meal Planner": meals,
     Collections: collections,
     "Packing Checklist": packing,
-    "Focus timer": unwind,
+    "Focus timer": timer,
     Exercise: exercise,
     "Time for You": joys,
   };
@@ -3572,20 +3587,16 @@
     const target = page,
       changed = lastPage !== target || lastOwner !== state;
     if (changed) {
-      if(target==="Habit Tracker")HabitGlass.reset();
-      thoughts = {open:false,search:"",filter:"All",message:""};
-      PlannerGlass.close(null);
       if (lastOwner !== state) {
         selectedCollection = null;
         selectedTrip = null;
         week = 0;
-
+        journalDate = day();
         mealReturn = false;
       }
       if (
         lastPage === "Focus timer" &&
         state.masterFocus &&
-        !state.masterFocus.flexible &&
         !state.masterFocus.settings.continuePages &&
         state.masterFocus.end
       ) {
@@ -3618,12 +3629,11 @@
       if (action && target !== "Overview") {
         const undoButton = button("Undo " + action.label, undo);
         undoButton.classList.add("mr-page-undo");
-        const host=root.querySelector(".hg-nav,.ocean-tools,.mg-actions,.rose-actions,.pl-tools,.pl-editor .mr-line,.mr-heading");
-        if(host)host.append(undoButton);else root.prepend(undoButton);
+        root.append(target === "Overview" ? disclosure("Undo Arrange Home", "home-undo", [undoButton]) : undoButton);
       }
     } else $("#content")?.classList.remove("mr-content");
     document.body.dataset.glowPage = target;
-    const label = target === 'Finances' && window.dashboardFinanceTitle ? window.dashboardFinanceTitle() : names[target] || target;
+    const label = target === "Finances" ? ($(".finance-page-title")?.firstChild?.textContent || "Finance") : names[target] || target;
     for (const selector of ["#appPageTitle", "#title"]) {
       const n = $(selector);
       if (n) n.textContent = label;
@@ -3634,12 +3644,6 @@
       b.classList.toggle("active", b.dataset.page === target);
     });
     polishOriginal();
-    for(const h of all("#content .mr-heading>h2,#content>h1,#content>.card>h2,#content>.card>.cardhead>h2")){
-      if([label,target].includes(h.textContent.trim())){
-        const parent=h.parentElement;h.remove();
-        if(parent.matches(".mr-heading,.cardhead")&&!parent.children.length&&!parent.textContent.trim())parent.remove();
-      }
-    }
     restoreFolds();
     applyRegions();
     tickTimer();
