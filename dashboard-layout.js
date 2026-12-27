@@ -153,6 +153,8 @@
     if(!valid&&!layers.length&&!draft)return '';
     return (valid?'background-color:'+color+'!important;':'')+'background-image:'+tile(layers)+'!important;background-repeat:repeat!important;';
   }
+  // The shared rail also renders on routes that bypass the legacy page refresh.
+  window.dashboardSidebarStyle=region=>regionStyle('Sidebar',region);
   function applyPage(){
     const current=state.dashboardPersonalization?.regions?.[page]||{};
     sheet.textContent=regions.map(area=>selectors[area].replace('body.glow-redesign','body.glow-redesign:is(body,#dashboardLayout):is(body,#pageAppearance)')+'{'+regionStyle(area,current[area])+'}').join('\n');
@@ -166,7 +168,6 @@
     const d=modal('Customize '+(page==='Overview'?'Home':page));
     d.append(button('Dashboard themes',()=>{d.close();window.DashboardThemes.open()}));
     d.append(node('p','Text colors adjust automatically. Choose an image separately to combine it with your colors and designs.'));
-    d.append(button('Page image & layout',()=>{d.close();window.DashboardAppearance?.open()}));
     const draft=structuredClone(state.dashboardPersonalization?.regions?.[route]||{});
     const preview=node('div');preview.className='layout-preview';
     const fields=node('fieldset');
@@ -378,7 +379,7 @@
   function refresh(){
     applyPage();
     print.remove();
-    if(page==='Calendar'||page==='Finances'){
+    if(page==='Calendar'||page==='Finances'&&!content.classList.contains('coastal-finance')){
       print.title=page==='Calendar'?'Print calendar list':'Print finance report';
       print.setAttribute('aria-label',print.title);
       const host=page==='Finances'?content.querySelector('.finance-page-title')||content.firstElementChild:content;
@@ -390,11 +391,7 @@
   addEventListener('dashboard:account-changing',()=>{
     expanded.clear();document.querySelectorAll('.layout-dialog').forEach(d=>d.close());byId('dashboardPrintFrame')?.remove();
   });
-  const menus='details.finance-scope-menu,details.cf-month-picker,details.cf-add-menu,details.cf-row-menu,details.wb-balance-menu,details.cf-nav-menu,details.app-nav-group';
-  const closeMenus=(except=null)=>{for(const menu of document.querySelectorAll(menus))if(menu.open&&menu!==except&&!menu.contains(except))menu.open=false;};
-  document.addEventListener('pointerdown',event=>{const target=event.target;if(!(target instanceof Element))return;for(const menu of document.querySelectorAll(menus))if(menu.open&&!menu.contains(target))menu.open=false;},true);
-  document.addEventListener('click',event=>{const target=event.target;if(!(target instanceof Element))return;const menu=target.closest(menus);if(!menu)return;const summary=target.closest('summary');if(summary?.parentElement===menu){closeMenus(menu);return;}const link=target.closest('a,button');if(link&&!menu.matches('.cf-month-picker')){queueMicrotask(()=>{if(menu.isConnected)menu.open=false;});}},true);
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=document.activeElement?.closest(menus);closeMenus();menu?.querySelector('summary')?.focus();}},true);
+  // Shared menu lifecycle is registered by planner-glass.js.
   const prior=render;
   render=function(){prior();refresh()};
   refresh();
