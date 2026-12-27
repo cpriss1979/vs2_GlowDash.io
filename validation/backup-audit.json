@@ -1,0 +1,38 @@
+{
+  "result": "PASS: original and updated balances, projections, events and counts match; supplied backup unchanged",
+  "balances": [
+    {
+      "id": "5f6cb3ce-d2fb-410d-b84a-c70b9fd37c55",
+      "name": "Ricks Checking",
+      "current": 2077,
+      "projected": 811465
+    },
+    {
+      "id": "80335fc5-ab35-4520-af5b-9ad234c68727",
+      "name": "Crystals Checking",
+      "current": 14141,
+      "projected": 364437
+    },
+    {
+      "id": "06b6e791-6cbf-40ae-8ca1-42281c03121c",
+      "name": "Crystals Savings",
+      "current": 0,
+      "projected": 0
+    },
+    {
+      "id": "4e82d0bc-151a-4324-a24a-4c12608ca119",
+      "name": "Ricks Savings",
+      "current": 0,
+      "projected": 0
+    }
+  ],
+  "counts": {
+    "accounts": 5,
+    "bills": 27,
+    "income": 15,
+    "ledger": 51,
+    "transfers": 9,
+    "goals": 0,
+    "audit": 218
+  }
+}

@@ -1,0 +1,105 @@
+[
+  {
+    "width": 1440,
+    "documentWidth": 1440,
+    "cards": [
+      {
+        "width": 518,
+        "x": 344
+      },
+      {
+        "width": 518,
+        "x": 878
+      }
+    ],
+    "title": "Finance",
+    "body": {
+      "glowPage": "Finances",
+      "dashboardTheme": "glow",
+      "glitterIntensity": "full",
+      "glitterMotion": "on",
+      "glitterAccent": "lavender",
+      "glitterColor": "rainbow",
+      "glitterEnabled": "",
+      "glitterPagePreference": "",
+      "glitterPageActive": "",
+      "themeStudio": "iridescent-dream"
+    },
+    "aside": "flex",
+    "asideStyle": null
+  },
+  {
+    "width": 768,
+    "documentWidth": 768,
+    "cards": [
+      {
+        "width": 397.28125,
+        "x": 335.359375
+      },
+      {
+        "width": 397.28125,
+        "x": 335.359375
+      }
+    ],
+    "title": "Finance",
+    "body": {
+      "glowPage": "Finances",
+      "dashboardTheme": "glow",
+      "glitterIntensity": "full",
+      "glitterMotion": "on",
+      "glitterAccent": "lavender",
+      "glitterColor": "rainbow",
+      "glitterEnabled": "",
+      "glitterPagePreference": "",
+      "glitterPageActive": "",
+      "themeStudio": "iridescent-dream"
+    },
+    "aside": "flex",
+    "asideStyle": null
+  },
+  {
+    "width": 390,
+    "documentWidth": 390,
+    "cards": [
+      {
+        "width": 326,
+        "x": 32
+      },
+      {
+        "width": 326,
+        "x": 32
+      }
+    ],
+    "title": "Finance",
+    "body": {
+      "glowPage": "Finances",
+      "dashboardTheme": "glow",
+      "glitterIntensity": "full",
+      "glitterMotion": "on",
+      "glitterAccent": "lavender",
+      "glitterColor": "rainbow",
+      "glitterEnabled": "",
+      "glitterPagePreference": "",
+      "glitterPageActive": "",
+      "themeStudio": "iridescent-dream"
+    },
+    "aside": "none",
+    "asideStyle": null
+  },
+  {
+    "themes": [
+      "Wizard of Oz",
+      "AppliedIridescent Dream",
+      "Midnight Celestial",
+      "Rose Romance",
+      "Enchanted Forest",
+      "Ocean Glass",
+      "Golden Garden",
+      "Lavender Lace",
+      "Cozy Cottage",
+      "Winter Glow",
+      "Custom"
+    ],
+    "errors": []
+  }
+]

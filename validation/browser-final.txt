@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: real forms: purchase, transfer, income, bill states, deletion, undo, reconciliation, refresh and selectors
+ok 1 - real forms: purchase, transfer, income, bill states, deletion, undo, reconciliation, refresh and selectors
+  ---
+  duration_ms: 2165.359792
+  type: 'test'
+  ...
+# Subtest: historical balances include backdated records saved today
+ok 2 - historical balances include backdated records saved today
+  ---
+  duration_ms: 464.745375
+  type: 'test'
+  ...
+# Subtest: selector label preserves exact saved account name when name differs from type
+ok 3 - selector label preserves exact saved account name when name differs from type
+  ---
+  duration_ms: 448.352167
+  type: 'test'
+  ...
+# Subtest: failed persistence cannot report success or mutate saved finance model
+ok 4 - failed persistence cannot report success or mutate saved finance model
+  ---
+  duration_ms: 520.691625
+  type: 'test'
+  ...
+# Subtest: duplicate standalone and recurring income is blocked unless explicitly separate
+ok 5 - duplicate standalone and recurring income is blocked unless explicitly separate
+  ---
+  duration_ms: 779.72725
+  type: 'test'
+  ...
+# Subtest: saved bank deposit can satisfy scheduled income without increasing cash twice
+ok 6 - saved bank deposit can satisfy scheduled income without increasing cash twice
+  ---
+  duration_ms: 674.409708
+  type: 'test'
+  ...
+# Subtest: account creation preserves exact names, types and unique IDs
+ok 7 - account creation preserves exact names, types and unique IDs
+  ---
+  duration_ms: 707.254834
+  type: 'test'
+  ...
+# Subtest: failed edit can be retried without stale references or double entries
+ok 8 - failed edit can be retried without stale references or double entries
+  ---
+  duration_ms: 596.214833
+  type: 'test'
+  ...
+# Subtest: Recently removed restores deleted purchases and both sides of transfers
+ok 9 - Recently removed restores deleted purchases and both sides of transfers
+  ---
+  duration_ms: 974.731292
+  type: 'test'
+  ...
+# Subtest: pending transfers reserve once and clearing transfers conserves total funds
+ok 10 - pending transfers reserve once and clearing transfers conserves total funds
+  ---
+  duration_ms: 683.996666
+  type: 'test'
+  ...
+# Subtest: overdue bills and savings funds reserve once without expected income funding available cash
+ok 11 - overdue bills and savings funds reserve once without expected income funding available cash
+  ---
+  duration_ms: 444.346167
+  type: 'test'
+  ...
+# Subtest: late entry, edit, delete and restore recalculate the previous month and carry forward
+ok 12 - late entry, edit, delete and restore recalculate the previous month and carry forward
+  ---
+  duration_ms: 784.328833
+  type: 'test'
+  ...
+# Subtest: alternate deposit page uses the same duplicate guard
+ok 13 - alternate deposit page uses the same duplicate guard
+  ---
+  duration_ms: 584.413584
+  type: 'test'
+  ...
+# Subtest: cushion displays retained funds, never hides underlying negative funds or includes expected income
+ok 14 - cushion displays retained funds, never hides underlying negative funds or includes expected income
+  ---
+  duration_ms: 952.0735
+  type: 'test'
+  ...
+# Subtest: atomic transfer Undo, Redo and new action invalidate redo
+ok 15 - atomic transfer Undo, Redo and new action invalidate redo
+  ---
+  duration_ms: 818.403208
+  type: 'test'
+  ...
+# Subtest: redo refuses a conflicting newer record without partial changes
+ok 16 - redo refuses a conflicting newer record without partial changes
+  ---
+  duration_ms: 603.856042
+  type: 'test'
+  ...
+# Subtest: paid bill removal retains payment; restoration reapplies bill without duplicate deduction
+ok 17 - paid bill removal retains payment; restoration reapplies bill without duplicate deduction
+  ---
+  duration_ms: 857.139958
+  type: 'test'
+  ...
+# Subtest: removed unpaid bills release obligations and permanent recovery purge leaves balances unchanged
+ok 18 - removed unpaid bills release obligations and permanent recovery purge leaves balances unchanged
+  ---
+  duration_ms: 931.749125
+  type: 'test'
+  ...
+# Subtest: date and name sorting overrides status across all bill filters
+ok 19 - date and name sorting overrides status across all bill filters
+  ---
+  duration_ms: 559.359542
+  type: 'test'
+  ...
+# Subtest: many users, empty accounts, two account columns, titles and modal management
+ok 20 - many users, empty accounts, two account columns, titles and modal management
+  ---
+  duration_ms: 718.247083
+  type: 'test'
+  ...
+# Subtest: bill editor retains payment date hidden and print selects only requested sections
+ok 21 - bill editor retains payment date hidden and print selects only requested sections
+  ---
+  duration_ms: 767.711292
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16626.107375
